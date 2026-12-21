@@ -36,6 +36,7 @@ This repository currently contains the **P0 server foundation and the completed 
 - IMAP4rev1 listener with mailbox authentication, listing, selecting, message fetch, MIME body structure, flags, search, append, copy, expunge and message literals.
 - IMAP extensions: IDLE, UIDPLUS, MOVE, persistent subscriptions, mailbox DELETE/RENAME and SASL `AUTHENTICATE PLAIN`/`LOGIN` with SASL-IR.
 - TLS certificate loading with STARTTLS on SMTP and IMAP, optional SMTPS, IMAPS and HTTPS admin/API listeners, TLS 1.2 minimum / TLS 1.3 preference through rustls, and automatic reload of changed certificate files.
+- Optional automatic ACME DNS-01 certificate issuance and renewal through Cloudflare, disabled by default.
 - TLS certificate expiry diagnostics in the stats API and admin setup guide.
 - Prometheus metrics at `/metrics` for uptime, storage, queue, deliveries and TLS health.
 - Live connectivity diagnostics from the Connect page: local SMTP/IMAP/admin listener probes, mail-hostname resolution, optional domain MX lookup and outbound SMTP port 25 reachability.
@@ -52,7 +53,7 @@ This repository currently contains the **P0 server foundation and the completed 
 - Public open registration and automatic delivery of invite emails.
 - P2 deliverability hardening: sender rewriting (SRS) for forwarded mail and broader forwarding-loop detection.
 
-Rustwood is not production-ready yet. TLS is optional and requires configured certificate and key files. Without certificates, the SMTP and IMAP listeners are plaintext and submission authentication is plaintext. With certificates, STARTTLS is advertised; IMAP disables plaintext login with `LOGINDISABLED`, and SMTP submission requires STARTTLS or implicit TLS. Outbound delivery resolves MX records and connects to port 25, so it needs working DNS and outbound TCP 25. It signs remote deliveries with DKIM when a matching domain key exists and generates delivery status notifications for permanently failed recipient deliveries. The admin interface and API are plain HTTP by default; when TLS is configured and `http.https_bind` (or `RUSTWOOD_HTTPS_BIND`) is set, the same admin/API is also served over HTTPS. Bind plaintext services to localhost or place them behind a TLS-terminating reverse proxy where appropriate.
+Rustwood is not production-ready yet. TLS is optional; certificates can be supplied manually or obtained through the opt-in ACME integration. Without certificates, the SMTP and IMAP listeners are plaintext and submission authentication is plaintext. With certificates, STARTTLS is advertised; IMAP disables plaintext login with `LOGINDISABLED`, and SMTP submission requires STARTTLS or implicit TLS. Outbound delivery resolves MX records and connects to port 25, so it needs working DNS and outbound TCP 25. It signs remote deliveries with DKIM when a matching domain key exists and generates delivery status notifications for permanently failed recipient deliveries. The admin interface and API are plain HTTP by default; when TLS is configured and `http.https_bind` (or `RUSTWOOD_HTTPS_BIND`) is set, the same admin/API is also served over HTTPS. Bind plaintext services to localhost or place them behind a TLS-terminating reverse proxy where appropriate.
 
 ## Requirements
 
@@ -112,6 +113,14 @@ Environment overrides:
 - `RUSTWOOD_TLS_CERT` — PEM certificate chain path (leaf certificate first).
 - `RUSTWOOD_TLS_KEY` — PEM private key path for the certificate.
 - `RUSTWOOD_TLS_RELOAD_SECONDS` — how often to check the PEM files for changes and hot-reload the TLS configuration; default `60`. Set `0` to disable reload.
+- `RUSTWOOD_ACME_ENABLED` — enable automatic ACME DNS-01 certificate issuance and renewal; default `false`.
+- `RUSTWOOD_ACME_DIRECTORY_URL` — ACME directory URL; default Let's Encrypt production.
+- `RUSTWOOD_ACME_EMAIL` — optional ACME account contact address.
+- `RUSTWOOD_ACME_CLOUDFLARE_API_TOKEN` — Cloudflare API token with `Zone:DNS:Edit` and, when no zone ID is supplied, `Zone:Zone:Read`.
+- `RUSTWOOD_ACME_CLOUDFLARE_ZONE_ID` — optional Cloudflare zone ID. When omitted, Rustwood derives the zone from the hostname.
+- `RUSTWOOD_ACME_RENEW_DAYS` — renew when fewer than this many days remain; default `30`.
+- `RUSTWOOD_ACME_CHECK_SECONDS` — how often to check for renewal; default `3600`.
+- `RUSTWOOD_ACME_DNS_PROPAGATION_SECONDS` — wait after creating the DNS-01 TXT record; default `30`.
 - `RUSTWOOD_ADMIN_DIR` — directory containing the built admin `index.html` and `assets/`.
 - `RUSTWOOD_DATABASE_URL` — a PostgreSQL URL. Setting it selects PostgreSQL and overrides the database section.
 - `RUSTWOOD_RETENTION_ENABLED` — enable the background Trash/Spam retention worker; default `true`.
@@ -540,8 +549,8 @@ When TLS is configured, IMAP advertises `STARTTLS` and `LOGINDISABLED`, and refu
 
 ## TLS
 
-> [!WARNING]
-> Rustwood does not issue or renew TLS certificates. You must obtain or create a certificate and key and place them at the configured paths. The reload behavior described below only reloads files that already exist; it does not obtain new certificates.
+> [!IMPORTANT]
+> Manual certificates remain the default. Rustwood can also obtain and renew certificates through ACME DNS-01 for Cloudflare; enable that explicitly with `RUSTWOOD_ACME_ENABLED=true` as described below.
 
 Enable TLS by configuring a PEM certificate chain and its matching private key:
 
@@ -574,6 +583,37 @@ With TLS configured:
 
 Without TLS configuration, Rustwood starts the SMTP, submission and IMAP listeners in plaintext and logs a warning. Submission authentication is then plaintext and intended for local development only. The admin/API HTTP listener remains plaintext; HTTPS is disabled until TLS is configured and `http.https_bind` is set. For a real deployment, terminate TLS with a valid certificate for your hostname. Prefer implicit TLS ports for submission and mailbox access, and do not expose plaintext credentials beyond a trusted local network.
 
+### Automatic certificates with ACME
+
+Rustwood can issue and renew its own certificate with ACME using a DNS-01 challenge. This is opt-in, disabled by default, and currently supports Cloudflare DNS. The certificate is written to the configured `tls.cert_path` and `tls.key_path` and is picked up by the existing TLS reload watcher.
+
+```toml
+[tls]
+cert_path = "/certs/fullchain.pem"
+key_path = "/certs/privkey.pem"
+
+[acme]
+enabled = true
+email = "admin@example.com"
+cloudflare_api_token = "your-cloudflare-api-token"
+# cloudflare_zone_id = "optional-zone-id"
+```
+
+Or with environment variables:
+
+```bash
+RUSTWOOD_ACME_ENABLED=true
+RUSTWOOD_ACME_EMAIL=admin@example.com
+RUSTWOOD_ACME_CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
+# RUSTWOOD_ACME_CLOUDFLARE_ZONE_ID=optional-zone-id
+```
+
+The account key and certificate metadata are stored under `<data_dir>/acme`. The ACME account is created on first use and accepted under the ACME provider's terms of service; keep the data directory persistent. On first enablement Rustwood issues a certificate even if a manually supplied certificate is present, then renews it when `RUSTWOOD_ACME_RENEW_DAYS` (default `30`) or less remain. The background check interval defaults to one hour.
+
+The ACME issuer creates `_acme-challenge.<RUSTWOOD_HOSTNAME>` TXT records through the Cloudflare API and removes them after the order completes. Configure the token for `Zone:DNS:Edit`; add `Zone:Zone:Read` if `RUSTWOOD_ACME_CLOUDFLARE_ZONE_ID` is not set so Rustwood can find the zone from the hostname. The default ACME directory is Let's Encrypt production. For testing use `https://acme-staging-v02.api.letsencrypt.org/directory`.
+
+ACME needs write access to both the certificate directory and the data directory. The published image runs as UID `10001`; when using a `./certs` bind mount, make it writable by that user. The Compose examples mount `./certs` read-write for this reason. If issuance fails while an existing certificate is still valid, Rustwood continues serving with that certificate, logs the error, and retries on the next check; if no usable certificate exists, startup fails. Only DNS-01 via Cloudflare is implemented at this time.
+
 ## Test
 
 ```bash
@@ -599,7 +639,7 @@ The test creates a uniquely named temporary database and drops it afterwards.
 
 ## Container image
 
-Published multi-architecture images are available on [Docker Hub](https://hub.docker.com/r/echoleafstudios/rustwood) as `echoleafstudios/rustwood:0.1.0` and `:latest` for `linux/amd64` and `linux/arm64`. See [BUILD.md](../BUILD.md) for local image builds, multi-architecture builds and optional registry publication.
+Published multi-architecture images are available on [Docker Hub](https://hub.docker.com/r/echoleafstudios/rustwood) as `echoleafstudios/rustwood:0.1.1` and `:latest` for `linux/amd64` and `linux/arm64`. See [BUILD.md](../BUILD.md) for local image builds, multi-architecture builds and optional registry publication.
 
 ```bash
 docker build -t rustwood:local .
@@ -663,7 +703,7 @@ Start SQLite:
 ```bash
 cp .env.example .env
 # edit all required values
-# The example .env uses the published echoleafstudios/rustwood:0.1.0 image.
+# The example .env uses the published echoleafstudios/rustwood:0.1.1 image.
 docker compose -f compose.sqlite.yaml --env-file .env pull
 docker compose -f compose.sqlite.yaml --env-file .env up -d
 ```
@@ -691,7 +731,7 @@ RUSTWOOD_IMAGE=rustwood:local
 
 and build that image first with the instructions in [BUILD.md](../BUILD.md).
 
-Rustwood still needs PEM certificates for STARTTLS and implicit TLS on SMTP/IMAP. Place `fullchain.pem` and `privkey.pem` in `./certs` before starting the stack. Rustwood checks those files every `RUSTWOOD_TLS_RELOAD_SECONDS` and hot-reloads the SMTP/IMAP TLS configuration without a restart. If the PEM files are missing, Rustwood exits at startup and its restart policy retries until they are provided. The certificate must cover `RUSTWOOD_HOSTNAME`; use a trusted certificate for mail clients.
+Rustwood needs PEM certificates for STARTTLS and implicit TLS on SMTP/IMAP. You can place `fullchain.pem` and `privkey.pem` in `./certs` before starting the stack, or enable ACME DNS-01 via Cloudflare in `.env` and let Rustwood obtain and renew them. The Compose examples mount `./certs` read-write so ACME can replace the files; the container runs as UID `10001`, so a bind-mounted `./certs` directory must be writable by that user. Rustwood checks the files every `RUSTWOOD_TLS_RELOAD_SECONDS` and hot-reloads the SMTP/IMAP TLS configuration without a restart. If manual certificates are used and the PEM files are missing, Rustwood exits at startup and its restart policy retries until they are provided. The certificate must cover `RUSTWOOD_HOSTNAME`; use a trusted certificate for mail clients.
 
 Mail ports are published directly by the `rustwood` service. The admin/API is published only on the configured admin port and listens over plain HTTP in these stacks. Keep it on loopback and use a TLS-terminating reverse proxy, or enable Rustwood's HTTPS listener before exposing it beyond localhost.
 

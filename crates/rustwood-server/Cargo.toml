@@ -25,6 +25,8 @@ clap.workspace = true
 flate2.workspace = true
 hickory-resolver.workspace = true
 imap = { version = "3.0.0-alpha.15", default-features = false, features = ["rustls-tls"] }
+instant-acme.workspace = true
+reqwest.workspace = true
 rustls-pemfile.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -38,6 +40,7 @@ tracing-subscriber.workspace = true
 x509-parser.workspace = true
 
 [dev-dependencies]
+rcgen.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 url.workspace = true

@@ -33,12 +33,25 @@ idle_poll_interval_seconds = 5
 
 # TLS. Set both paths to enable STARTTLS on SMTP and IMAP, the optional
 # implicit TLS listeners, and HTTPS for the admin interface/API when
-# http.https_bind is set. Rustwood does not issue or renew certificates:
-# provide valid certificate and key files for your hostname.
+# http.https_bind is set. Manual certificate files are the default.
 # [tls]
 # cert_path = "certs/fullchain.pem"
 # key_path = "certs/privkey.pem"
 # reload_interval_seconds = 60 # 0 disables hot reload
+
+# Optional automatic certificate issuance and renewal with ACME DNS-01 via
+# Cloudflare. The certificate is written to the [tls] paths above. Keep the
+# data directory (ACME account and metadata) persistent. The token needs
+# Zone:DNS:Edit, plus Zone:Zone:Read when cloudflare_zone_id is omitted.
+# [acme]
+# enabled = false
+# email = "admin@example.com"
+# directory_url = "https://acme-v02.api.letsencrypt.org/directory"
+# cloudflare_api_token = "replace-with-cloudflare-api-token"
+# cloudflare_zone_id = "optional-zone-id"
+# renew_before_days = 30
+# check_interval_seconds = 3600
+# dns_propagation_seconds = 30
 
 # Persistent outbound delivery queue. The worker resolves recipient MX records
 # and connects to port 25 unless local delivery applies.

@@ -43,7 +43,7 @@ Rustwood is a self-hosted mail server written in Rust. It brings SMTP, IMAP, out
 - **Delivery:** durable per-recipient queue, MX-based remote delivery, retries with backoff, DKIM signing and delivery status notifications for permanent failures.
 - **Accounts and routing:** multiple domains and mailboxes, aliases, external forwarding, per-domain catch-all, invite-only registration, app passwords and quotas.
 - **Admin UI and API:** first-run setup, domain and mailbox management, routing, DNS guidance and live checks, queue control, retention, audit log, session management and an OpenAPI reference.
-- **Operations:** SQLite or PostgreSQL, Prometheus metrics, listener and connectivity diagnostics, backup and restore, IMAP import and certificate hot reload.
+- **Operations:** SQLite or PostgreSQL, Prometheus metrics, listener and connectivity diagnostics, backup and restore, IMAP import, certificate hot reload and optional ACME DNS-01 via Cloudflare.
 - **Security:** Argon2id password hashing, hashed and expiring sessions, brute-force lockouts and an audit trail.
 
 ## Quick start
@@ -79,7 +79,7 @@ The multi-architecture image is published on [Docker Hub](https://hub.docker.com
 docker run --rm --name rustwood \
   -p 127.0.0.1:8081:8081 \
   -v rustwood-data:/var/lib/rustwood \
-  echoleafstudios/rustwood:0.1.0
+  echoleafstudios/rustwood:0.1.1
 ```
 
 Then open <http://127.0.0.1:8081>. This example publishes only the admin UI on loopback and runs without TLS; add the mail port mappings and TLS configuration before exposing the server. To build the image locally instead, see [BUILD.md](BUILD.md).
@@ -92,8 +92,8 @@ Two reference stacks are included: [`compose.sqlite.yaml`](compose.sqlite.yaml) 
 
 Rustwood's local defaults bind to loopback and use non-privileged development ports. A public deployment normally maps the standard mail ports (25, 465, 587, 143 and 993), configures TLS and sets a real mail hostname. The admin UI includes guided DNS records and verification for MX, SPF, DKIM, DMARC and PTR.
 
-> [!WARNING]
-> **Rustwood does not currently issue or renew TLS certificates.** Before enabling TLS, obtain or create a certificate and key and copy them into `./certs` (or point `[tls]` at them). Rustwood only loads and hot-reloads files you provide.
+> [!IMPORTANT]
+> **Manual TLS certificates are the default.** Rustwood loads and hot-reloads PEM files from `./certs` (or `[tls]`), and can optionally obtain and renew certificates with ACME DNS-01 via Cloudflare when `RUSTWOOD_ACME_ENABLED=true`.
 
 Most settings are available both in `rustwood.toml` and as `RUSTWOOD_*` environment variables. See [`rustwood.toml.example`](rustwood.toml.example) for the annotated configuration and the [operations guide](docs/OPERATIONS.md) for listener defaults, TLS setup, PostgreSQL selection, deployment and day-two operations.
 

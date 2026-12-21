@@ -23,6 +23,7 @@ pub struct Config {
     pub smtp: SmtpConfig,
     pub imap: ImapConfig,
     pub tls: TlsConfig,
+    pub acme: AcmeConfig,
     pub queue: QueueConfig,
     pub retention: RetentionConfig,
     pub admin_session_ttl_hours: u64,
@@ -38,6 +39,7 @@ impl Default for Config {
             smtp: SmtpConfig::default(),
             imap: ImapConfig::default(),
             tls: TlsConfig::default(),
+            acme: AcmeConfig::default(),
             queue: QueueConfig::default(),
             retention: RetentionConfig::default(),
             admin_session_ttl_hours: 12,
@@ -203,6 +205,109 @@ impl Default for RetentionConfig {
             spam_days: 30,
             poll_interval_seconds: 3600,
         }
+    }
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(default)]
+pub struct AcmeConfig {
+    pub enabled: bool,
+    pub directory_url: String,
+    pub email: Option<String>,
+    pub cloudflare_api_token: Option<String>,
+    pub cloudflare_zone_id: Option<String>,
+    pub renew_before_days: u64,
+    pub check_interval_seconds: u64,
+    pub dns_propagation_seconds: u64,
+}
+
+impl Default for AcmeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            directory_url: "https://acme-v02.api.letsencrypt.org/directory".to_string(),
+            email: None,
+            cloudflare_api_token: None,
+            cloudflare_zone_id: None,
+            renew_before_days: 30,
+            check_interval_seconds: 3600,
+            dns_propagation_seconds: 30,
+        }
+    }
+}
+
+impl fmt::Debug for AcmeConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AcmeConfig")
+            .field("enabled", &self.enabled)
+            .field("directory_url", &self.directory_url)
+            .field("email", &self.email)
+            .field(
+                "cloudflare_api_token",
+                &self.cloudflare_api_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field("cloudflare_zone_id", &self.cloudflare_zone_id)
+            .field("renew_before_days", &self.renew_before_days)
+            .field("check_interval_seconds", &self.check_interval_seconds)
+            .field("dns_propagation_seconds", &self.dns_propagation_seconds)
+            .finish()
+    }
+}
+
+impl AcmeConfig {
+    fn validate(&self, tls: &TlsConfig) -> Result<(), CoreError> {
+        if !self.enabled {
+            return Ok(());
+        }
+
+        if !tls.is_enabled() {
+            return Err(CoreError::Config(
+                "tls.cert_path and tls.key_path are required when acme.enabled is true".to_string(),
+            ));
+        }
+
+        if self.directory_url.trim().is_empty() {
+            return Err(CoreError::Config(
+                "acme.directory_url must not be empty".to_string(),
+            ));
+        }
+
+        if !self.directory_url.starts_with("https://") {
+            return Err(CoreError::Config(
+                "acme.directory_url must use https://".to_string(),
+            ));
+        }
+
+        if self
+            .cloudflare_api_token
+            .as_deref()
+            .is_none_or(|token| token.trim().is_empty())
+        {
+            return Err(CoreError::Config(
+                "acme.cloudflare_api_token is required when acme.enabled is true".to_string(),
+            ));
+        }
+
+        if self.renew_before_days == 0 || self.renew_before_days > 90 {
+            return Err(CoreError::Config(
+                "acme.renew_before_days must be between 1 and 90".to_string(),
+            ));
+        }
+
+        if self.check_interval_seconds < 60 || self.check_interval_seconds > 86_400 {
+            return Err(CoreError::Config(
+                "acme.check_interval_seconds must be between 60 and 86400".to_string(),
+            ));
+        }
+
+        if self.dns_propagation_seconds > 600 {
+            return Err(CoreError::Config(
+                "acme.dns_propagation_seconds must be at most 600".to_string(),
+            ));
+        }
+
+        Ok(())
     }
 }
 
@@ -392,6 +497,70 @@ impl Config {
             config.tls.reload_interval_seconds = value.trim().parse::<u64>().map_err(|_| {
                 CoreError::Config(format!(
                     "RUSTWOOD_TLS_RELOAD_SECONDS is not a number: {value}"
+                ))
+            })?;
+        }
+
+        if let Some(value) = env_var("ACME_ENABLED") {
+            let value = value.trim();
+            if !value.is_empty() {
+                config.acme.enabled = match value.to_ascii_lowercase().as_str() {
+                    "1" | "true" | "yes" | "on" => true,
+                    "0" | "false" | "no" | "off" => false,
+                    _ => {
+                        return Err(CoreError::Config(format!(
+                            "RUSTWOOD_ACME_ENABLED is not a boolean: {value}"
+                        )));
+                    }
+                };
+            }
+        }
+
+        if let Some(value) = env_var("ACME_DIRECTORY_URL")
+            && !value.trim().is_empty()
+        {
+            config.acme.directory_url = value.trim().to_string();
+        }
+
+        if let Some(value) = env_var("ACME_EMAIL") {
+            let value = value.trim();
+            config.acme.email = (!value.is_empty()).then(|| value.to_string());
+        }
+
+        if let Some(value) = env_var("ACME_CLOUDFLARE_API_TOKEN") {
+            let value = value.trim();
+            config.acme.cloudflare_api_token = (!value.is_empty()).then(|| value.to_string());
+        }
+
+        if let Some(value) = env_var("ACME_CLOUDFLARE_ZONE_ID") {
+            let value = value.trim();
+            config.acme.cloudflare_zone_id = (!value.is_empty()).then(|| value.to_string());
+        }
+
+        if let Some(value) = env_var("ACME_RENEW_DAYS")
+            && !value.trim().is_empty()
+        {
+            config.acme.renew_before_days = value.trim().parse().map_err(|_| {
+                CoreError::Config(format!("RUSTWOOD_ACME_RENEW_DAYS is not a number: {value}"))
+            })?;
+        }
+
+        if let Some(value) = env_var("ACME_CHECK_SECONDS")
+            && !value.trim().is_empty()
+        {
+            config.acme.check_interval_seconds = value.trim().parse().map_err(|_| {
+                CoreError::Config(format!(
+                    "RUSTWOOD_ACME_CHECK_SECONDS is not a number: {value}"
+                ))
+            })?;
+        }
+
+        if let Some(value) = env_var("ACME_DNS_PROPAGATION_SECONDS")
+            && !value.trim().is_empty()
+        {
+            config.acme.dns_propagation_seconds = value.trim().parse().map_err(|_| {
+                CoreError::Config(format!(
+                    "RUSTWOOD_ACME_DNS_PROPAGATION_SECONDS is not a number: {value}"
                 ))
             })?;
         }
@@ -604,6 +773,7 @@ impl Config {
         }
 
         self.tls.validate()?;
+        self.acme.validate(&self.tls)?;
         self.database.validate()?;
         Ok(())
     }
@@ -681,6 +851,14 @@ mod tests {
         assert_eq!(config.imap.idle_poll_interval_seconds, 5);
         assert_eq!(config.tls.cert_path, None);
         assert_eq!(config.tls.key_path, None);
+        assert!(!config.acme.enabled);
+        assert_eq!(
+            config.acme.directory_url,
+            "https://acme-v02.api.letsencrypt.org/directory"
+        );
+        assert_eq!(config.acme.renew_before_days, 30);
+        assert_eq!(config.acme.check_interval_seconds, 3600);
+        assert_eq!(config.acme.dns_propagation_seconds, 30);
         assert!(config.queue.enabled);
         assert_eq!(config.queue.poll_interval_seconds, 5);
         assert_eq!(config.queue.max_attempts, 5);
@@ -791,5 +969,54 @@ mod tests {
     fn rejects_invalid_session_ttl() {
         let error = Config::from_toml_str("admin_session_ttl_hours = 0").unwrap_err();
         assert!(error.to_string().contains("admin_session_ttl_hours"));
+    }
+
+    #[test]
+    fn acme_requires_tls_and_cloudflare_configuration() {
+        let error = Config::from_toml_str(
+            r#"
+            [acme]
+            enabled = true
+            "#,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("tls.cert_path"));
+
+        let error = Config::from_toml_str(
+            r#"
+            [tls]
+            cert_path = "cert.pem"
+            key_path = "key.pem"
+            [acme]
+            enabled = true
+            "#,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("cloudflare_api_token"));
+    }
+
+    #[test]
+    fn acme_accepts_valid_configuration_and_redacts_the_token() {
+        let config = Config::from_toml_str(
+            r#"
+            [tls]
+            cert_path = "cert.pem"
+            key_path = "key.pem"
+            [acme]
+            enabled = true
+            cloudflare_api_token = "super-secret-token"
+            email = "admin@example.test"
+            "#,
+        )
+        .unwrap();
+
+        assert!(config.acme.enabled);
+        assert_eq!(
+            config.acme.directory_url,
+            "https://acme-v02.api.letsencrypt.org/directory"
+        );
+        let debug = format!("{:?}", config.acme);
+        assert!(debug.contains("<redacted>"));
+        assert!(!debug.contains("super-secret-token"));
     }
 }

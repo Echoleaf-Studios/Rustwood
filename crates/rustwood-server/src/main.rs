@@ -14,6 +14,7 @@ use rustwood_delivery::{DeliveryWorker, DeliveryWorkerConfig, DnsResolver, MailR
 use rustwood_imap::{ImapContext, ImapServer};
 use rustwood_server::{
     AppState,
+    acme::AcmeManager,
     backup::{create_backup, restore_backup},
     https::{PeerAddr, TlsListener},
     imap_import::{self, ImapImportOptions, ImapSecurity},
@@ -156,6 +157,34 @@ async fn main() -> anyhow::Result<()> {
             config.data_dir.display()
         )
     })?;
+
+    if config.acme.enabled {
+        let acme = AcmeManager::new(&config);
+        match acme.ensure_certificate().await {
+            Ok(true) => {}
+            Ok(false) => tracing::info!(
+                domain = %config.hostname,
+                "ACME certificate is current"
+            ),
+            Err(error) => {
+                if acme.has_usable_certificate() {
+                    tracing::warn!(
+                        error = %error,
+                        "ACME certificate update failed; continuing with the existing certificate"
+                    );
+                } else {
+                    return Err(error).context("failed to obtain an ACME TLS certificate");
+                }
+            }
+        }
+
+        let background = acme.clone();
+        tokio::spawn(async move {
+            background.run().await;
+        });
+    } else {
+        tracing::debug!("ACME certificate management is disabled");
+    }
 
     let tls_acceptor = if config.tls.is_enabled() {
         let cert_path = config

@@ -5,10 +5,10 @@ Build, run and optionally publish the Rustwood mail server image.
 - **Source:** <https://github.com/Echoleaf-Studios/Rustwood>
 - **Company:** [Echoleaf Studios](https://echoleafstudios.dev) — Rustwood is an Echoleaf Studios product
 - **Docker Hub:** [`echoleafstudios/rustwood`](https://hub.docker.com/r/echoleafstudios/rustwood)
-- **Published tags:** `0.1.0`, `latest`
+- **Published tags:** `0.1.1`, `latest`
 - **Platforms:** `linux/amd64`, `linux/arm64`
 - **Image name:** `rustwood`
-- **Current version:** `0.1.0`
+- **Current version:** `0.1.1`
 - **Container binary:** `rustwood`
 - **Admin UI:** built into the same image
 - **Data volume:** `/var/lib/rustwood`
@@ -152,19 +152,19 @@ Replace `registry.example.com/rustwood` with your own registry and image path:
 ```bash
 docker buildx build \
   --platform linux/amd64 \
-  -t registry.example.com/rustwood:0.1.0-amd64 \
+  -t registry.example.com/rustwood:0.1.1-amd64 \
   --push .
 
 docker buildx build \
   --platform linux/arm64 \
   -f Dockerfile.arm64 \
-  -t registry.example.com/rustwood:0.1.0-arm64 \
+  -t registry.example.com/rustwood:0.1.1-arm64 \
   --push .
 
 docker buildx imagetools create \
-  -t registry.example.com/rustwood:0.1.0 \
-  registry.example.com/rustwood:0.1.0-amd64 \
-  registry.example.com/rustwood:0.1.0-arm64
+  -t registry.example.com/rustwood:0.1.1 \
+  registry.example.com/rustwood:0.1.1-amd64 \
+  registry.example.com/rustwood:0.1.1-arm64
 ```
 
 Log in to the registry before pushing:
@@ -195,7 +195,7 @@ cp .env.example .env
 # Place a real fullchain.pem and privkey.pem in ./certs before starting.
 # The certificate must cover RUSTWOOD_HOSTNAME. Rustwood does not issue certificates.
 
-# The example .env uses the published echoleafstudios/rustwood:0.1.0 image.
+# The example .env uses the published echoleafstudios/rustwood:0.1.1 image.
 docker compose -f compose.sqlite.yaml --env-file .env pull
 docker compose -f compose.sqlite.yaml --env-file .env up -d
 ```
@@ -230,7 +230,7 @@ The Docker image also includes `LICENSE.md`. When you distribute an image, publi
 ## 6. Version Info
 
 - **Image:** `rustwood`
-- **Current version:** `0.1.0`
+- **Current version:** `0.1.1`
 - **Binary:** `rustwood`
 - **Admin UI:** bundled into the image
 - **HTTP admin:** `8081`

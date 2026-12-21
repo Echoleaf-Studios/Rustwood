@@ -531,7 +531,11 @@ async fn handle_command(
         }
         CommandBody::Id { .. } => {
             let mut out = Vec::new();
-            out.extend_from_slice(b"* ID (\"name\" \"Rustwood\" \"version\" \"0.1.0\")\r\n");
+            let id = format!(
+                "* ID (\"name\" \"Rustwood\" \"version\" \"{}\")\r\n",
+                env!("CARGO_PKG_VERSION")
+            );
+            out.extend_from_slice(id.as_bytes());
             push_tagged(&mut out, tag, "OK", "ID completed");
             connection.send(&out).await?;
         }

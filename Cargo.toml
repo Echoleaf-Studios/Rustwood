@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 publish = false
 license-file = "LICENSE.md"
@@ -29,12 +29,14 @@ hex = "0.4"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["system-config", "tokio"] }
 imap-codec = { version = "=2.0.0-alpha.10", features = ["ext_id", "ext_namespace", "starttls"] }
 imap-types = { version = "=2.0.0-alpha.8", features = ["ext_id", "ext_namespace", "starttls"] }
+instant-acme = { version = "0.8.6", default-features = false, features = ["ring", "hyper-rustls", "rcgen"] }
 lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 mail-auth = { version = "0.13.0", default-features = false, features = ["rust-crypto", "generate", "dns-hickory"] }
 mail-parser = "=0.11.9"
 percent-encoding = "2"
 rand_core = { version = "0.6", features = ["getrandom"] }
 rcgen = "0.14.12"
+reqwest = { version = "0.12.24", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-pemfile = "2"
 rustls-pki-types = "1"
