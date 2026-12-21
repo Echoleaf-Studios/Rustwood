@@ -1,0 +1,44 @@
+[package]
+name = "rustwood-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license-file.workspace = true
+repository.workspace = true
+autobins = false
+
+[[bin]]
+name = "rustwood"
+path = "src/main.rs"
+
+[dependencies]
+rustwood-core = { path = "../rustwood-core" }
+rustwood-delivery = { path = "../rustwood-delivery" }
+rustwood-imap = { path = "../rustwood-imap" }
+rustwood-smtp = { path = "../rustwood-smtp" }
+rustwood-tls = { path = "../rustwood-tls" }
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clap.workspace = true
+flate2.workspace = true
+hickory-resolver.workspace = true
+imap = { version = "3.0.0-alpha.15", default-features = false, features = ["rustls-tls"] }
+rustls-pemfile.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tar.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+x509-parser.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tower.workspace = true
+url.workspace = true
+uuid.workspace = true

@@ -1,0 +1,61 @@
+# Copy this file to rustwood.toml and adjust the values for your deployment.
+
+hostname = "mail.example.test"
+data_dir = "./data"
+admin_session_ttl_hours = 12
+
+[http]
+bind = "127.0.0.1:8081"
+# https_bind = "127.0.0.1:8443" # optional HTTPS admin/API; requires [tls]
+# admin_dir = "admin/dist"      # optional; built TypeScript admin assets
+
+[smtp]
+# Inbound SMTP. Bind to 0.0.0.0:25 for a public MX; 2525 is used for local
+# development so the server can run without privileged ports.
+bind = "127.0.0.1:2525"
+# Authenticated submission for standard mail clients. Use STARTTLS after
+# enabling [tls]; without TLS this listener accepts plaintext AUTH for local
+# development only.
+submission_bind = "127.0.0.1:2587"
+# smtps_bind = "127.0.0.1:2465" # implicit TLS submission; requires [tls]
+max_message_bytes = 26214400
+command_timeout_seconds = 300
+max_connections = 100
+
+[imap]
+# IMAP. Bind to 0.0.0.0:143 for standard clients; 1143 avoids privileged ports
+# during local development.
+bind = "127.0.0.1:1143"
+# imaps_bind = "127.0.0.1:1993" # implicit TLS port; requires [tls]
+max_message_bytes = 26214400
+max_connections = 100
+idle_poll_interval_seconds = 5
+
+# TLS. Set both paths to enable STARTTLS on SMTP and IMAP, the optional
+# implicit TLS listeners, and HTTPS for the admin interface/API when
+# http.https_bind is set. Rustwood does not issue or renew certificates:
+# provide valid certificate and key files for your hostname.
+# [tls]
+# cert_path = "certs/fullchain.pem"
+# key_path = "certs/privkey.pem"
+# reload_interval_seconds = 60 # 0 disables hot reload
+
+# Persistent outbound delivery queue. The worker resolves recipient MX records
+# and connects to port 25 unless local delivery applies.
+[queue]
+enabled = true
+poll_interval_seconds = 5
+max_attempts = 5
+lease_seconds = 600
+
+# SQLite is the zero-configuration default. If the [database] section is
+# omitted, the database is created at <data_dir>/rustwood.db.
+[database]
+driver = "sqlite"
+# path = "rustwood.db"          # optional; relative paths use data_dir
+#
+# External PostgreSQL (optional):
+# driver = "postgres"
+# url = "postgresql://rustwood:password@db.example.test:5432/rustwood?sslmode=require"
+#
+# Prefer RUSTWOOD_DATABASE_URL in the environment for production passwords.

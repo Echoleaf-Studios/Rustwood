@@ -1,0 +1,56 @@
+name: rustwood
+
+services:
+  rustwood:
+    image: ${RUSTWOOD_IMAGE}
+    container_name: rustwood
+    restart: unless-stopped
+    environment:
+      RUSTWOOD_HOSTNAME: ${RUSTWOOD_HOSTNAME}
+      RUSTWOOD_HTTP_BIND: 0.0.0.0:8081
+      RUSTWOOD_HTTPS_BIND: ""
+      RUSTWOOD_SMTP_BIND: 0.0.0.0:2525
+      RUSTWOOD_SUBMISSION_BIND: 0.0.0.0:2587
+      RUSTWOOD_SMTPS_BIND: 0.0.0.0:2465
+      RUSTWOOD_IMAP_BIND: 0.0.0.0:1143
+      RUSTWOOD_IMAPS_BIND: 0.0.0.0:1993
+      RUSTWOOD_TLS_CERT: /certs/fullchain.pem
+      RUSTWOOD_TLS_KEY: /certs/privkey.pem
+      RUSTWOOD_TLS_RELOAD_SECONDS: "60"
+      RUSTWOOD_RETENTION_ENABLED: ${RUSTWOOD_RETENTION_ENABLED}
+      RUSTWOOD_RETENTION_TRASH_DAYS: ${RUSTWOOD_RETENTION_TRASH_DAYS}
+      RUSTWOOD_RETENTION_SPAM_DAYS: ${RUSTWOOD_RETENTION_SPAM_DAYS}
+      RUSTWOOD_RETENTION_POLL_SECONDS: ${RUSTWOOD_RETENTION_POLL_SECONDS}
+      RUSTWOOD_DATABASE_URL: ${RUSTWOOD_DATABASE_URL}
+      RUST_LOG: info,sqlx=warn
+    volumes:
+      - rustwood-data:/var/lib/rustwood
+      - ./certs:/certs:ro
+    ports:
+      - "${ADMIN_BIND}:${ADMIN_PORT}:8081"
+      - "${SMTP_PORT}:2525"
+      - "${SUBMISSION_PORT}:2587"
+      - "${SMTPS_PORT}:2465"
+      - "${IMAP_PORT}:1143"
+      - "${IMAPS_PORT}:1993"
+    networks:
+      - rustwood-internal
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081; printf \"GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; head -n 1 <&3 | grep -q 200'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  rustwood-internal:
+    name: rustwood-internal
+
+volumes:
+  rustwood-data:
+    name: rustwood-data

@@ -1,0 +1,29 @@
+[package]
+name = "rustwood-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+argon2.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hex.workspace = true
+mail-auth.workspace = true
+percent-encoding.workspace = true
+rand_core.workspace = true
+rustls-pki-types.workspace = true
+serde.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

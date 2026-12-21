@@ -1,0 +1,11 @@
+target
+data
+certs
+.git
+.env
+*.db
+*.db-shm
+*.db-wal
+admin/node_modules
+admin/dist
+admin/.vite

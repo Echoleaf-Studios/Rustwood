@@ -1,0 +1,13 @@
+/target/
+/data/
+/certs/
+/ref/
+*.db
+*.db-shm
+*.db-wal
+.env
+admin/node_modules/
+admin/dist/
+admin/.vite/
+.tmp-*
+__pycache__/

@@ -1,0 +1,25 @@
+[package]
+name = "rustwood-imap"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustwood-core = { path = "../rustwood-core" }
+rustwood-tls = { path = "../rustwood-tls" }
+base64.workspace = true
+chrono.workspace = true
+imap-codec.workspace = true
+imap-types.workspace = true
+mail-parser.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+rustls.workspace = true
+tempfile.workspace = true
+tokio-rustls.workspace = true

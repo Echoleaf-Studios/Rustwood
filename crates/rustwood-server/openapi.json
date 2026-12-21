@@ -1,0 +1,3032 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Rustwood Mail Server API",
+    "version": "0.1.0",
+    "description": "Administration and operations API for Rustwood. All protected endpoints require a bearer token obtained from POST /api/v1/auth/login. Errors use the shape { \"error\": { \"code\": \"...\", \"message\": \"...\" } }."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "System",
+      "description": "Health, setup and API metadata"
+    },
+    {
+      "name": "Auth",
+      "description": "Administrator authentication"
+    },
+    {
+      "name": "Domains",
+      "description": "Mail domains and DNS setup"
+    },
+    {
+      "name": "Mailboxes",
+      "description": "Mailbox lifecycle and credentials"
+    },
+    {
+      "name": "Routing",
+      "description": "Aliases, forwarding and catch-all routing"
+    },
+    {
+      "name": "Invites",
+      "description": "Invite-only mailbox registration"
+    },
+    {
+      "name": "DKIM",
+      "description": "Domain signing keys"
+    },
+    {
+      "name": "Queue",
+      "description": "Outbound delivery queue operations"
+    },
+    {
+      "name": "Stats",
+      "description": "Server and traffic statistics"
+    },
+    {
+      "name": "Connection",
+      "description": "Client and listener connection settings"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Health check",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Server is ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Prometheus metrics",
+        "description": "Public Prometheus text exposition with uptime, storage, queue, delivery and TLS certificate health metrics.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Prometheus metrics",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "OpenAPI document",
+        "description": "Returns this OpenAPI specification.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 JSON document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup/status": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Check whether initial setup is required",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Setup status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Create the first administrator",
+        "description": "Only available before any administrator exists.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "First administrator created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Admin"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup already completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Create an administrator session",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              },
+              "example": {
+                "email": "admin@example.test",
+                "password": "correct horse battery staple"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session token and administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed login attempts",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the login lockout expires",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Revoke the current session",
+        "responses": {
+          "204": {
+            "description": "Session revoked"
+          }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Current administrator",
+        "responses": {
+          "200": {
+            "description": "Current administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Admin"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Change the administrator password",
+        "description": "Verifies the current password, changes the password, and revokes other administrator sessions. The current session remains valid.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed"
+          },
+          "400": {
+            "description": "Current password is incorrect or the new password is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "List active administrator sessions",
+        "responses": {
+          "200": {
+            "description": "Active sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminSession"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Revoke an administrator session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session revoked"
+          }
+        }
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Recent audit events",
+        "responses": {
+          "200": {
+            "description": "Recent audit events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEvent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/domains": {
+      "get": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "List domains",
+        "responses": {
+          "200": {
+            "description": "Domains",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Domain"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Create a domain",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDomainRequest"
+              },
+              "example": {
+                "name": "example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Domain created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/domains/{domain}": {
+      "delete": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Delete a domain",
+        "description": "Deletes the domain, its mailboxes, stored messages and DKIM keys.",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Domain deleted"
+          },
+          "404": {
+            "description": "Domain not found"
+          }
+        }
+      }
+    },
+    "/api/v1/domains/{domain}/retention": {
+      "put": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Set a domain's Trash and Spam retention overrides",
+        "description": "Null values inherit the global retention defaults. A value of 0 keeps messages in that folder indefinitely.",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/domains/{domain}/dkim": {
+      "get": {
+        "tags": [
+          "DKIM"
+        ],
+        "summary": "Get a domain's DKIM key metadata",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DKIM information (private key is never returned)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DkimInfo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "DKIM"
+        ],
+        "summary": "Generate or rotate a domain's DKIM key",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "DKIM key created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DkimInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/domains/{domain}/dns": {
+      "get": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Get DNS setup guidance for a domain",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DNS setup values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnsSetup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/domains/{domain}/dns/verify": {
+      "post": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Verify live DNS records for a domain",
+        "description": "Checks MX, SPF, DKIM, DMARC and optionally PTR against the system DNS resolver.",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnsVerifyRequest"
+              },
+              "example": {
+                "ipv4": "203.0.113.10",
+                "ipv6": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "DNS verification results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnsVerification"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/domains/{domain}/mailboxes": {
+      "post": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Create a mailbox in a domain",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMailboxRequest"
+              },
+              "example": {
+                "local_part": "sales",
+                "password": "another long mailbox password",
+                "display_name": "Sales Team",
+                "quota_mb": 1024
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Mailbox created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mailbox"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routing": {
+      "get": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Get the full routing snapshot",
+        "description": "Returns aliases, mailbox forwarding rules and per-domain catch-all settings.",
+        "responses": {
+          "200": {
+            "description": "Current routing configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aliases": {
+      "get": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "List aliases",
+        "responses": {
+          "200": {
+            "description": "Aliases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Alias"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Create an alias",
+        "description": "An alias targets exactly one active local mailbox or one external email address. It cannot duplicate an existing mailbox address.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAliasRequest"
+              },
+              "example": {
+                "domain": "example.com",
+                "local_part": "info",
+                "target_mailbox_id": "uuid-of-mailbox"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Alias created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alias"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aliases/{id}": {
+      "delete": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Delete an alias",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Alias deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/forwarding": {
+      "get": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "List mailbox forwarding rules",
+        "responses": {
+          "200": {
+            "description": "Forwarding rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForwardingRule"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Create a mailbox forwarding rule",
+        "description": "Forward incoming mail from a mailbox to an external address. The target must not be one of this server's hosted domains.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateForwardingRequest"
+              },
+              "example": {
+                "mailbox_id": "uuid-of-mailbox",
+                "target_email": "archive@example.net",
+                "keep_copy": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Forwarding rule created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardingRule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forwarding/{id}": {
+      "delete": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Delete a forwarding rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forwarding rule deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/domains/{domain}/catch-all": {
+      "put": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Set or clear a domain catch-all mailbox",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCatchAllRequest"
+              },
+              "example": {
+                "mailbox_id": "uuid-of-mailbox"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Catch-all updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatchAll"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invites": {
+      "get": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "List registration invites",
+        "responses": {
+          "200": {
+            "description": "Invites including pending, used, revoked and expired status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invite"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "Create a one-time registration invite",
+        "description": "The returned token is shown once and is not stored in plaintext. Self-registration remains disabled until an invite is created.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInviteRequest"
+              },
+              "example": {
+                "domain": "example.com",
+                "email": "new.user@example.net",
+                "note": "New customer mailbox",
+                "quota_mb": 1024,
+                "expires_in_hours": 168
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Invite created and one-time token returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedInvite"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invites/{id}": {
+      "delete": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "Revoke a pending invite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Invite revoked"
+          },
+          "409": {
+            "description": "Invite was already used or revoked"
+          }
+        }
+      }
+    },
+    "/api/v1/registration/invites/{token}": {
+      "get": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "Get public registration invite metadata",
+        "description": "Public endpoint used by the signup page. It does not expose the creator, token hash or accepted mailbox address.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invite metadata and current status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationInvite"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invite token is not known"
+          }
+        }
+      }
+    },
+    "/api/v1/registration/invites/{token}/accept": {
+      "post": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "Accept an invite and create the mailbox",
+        "description": "Consumes the one-time invite and creates a mailbox. The request can only create a mailbox, never an administrator account.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInviteRequest"
+              },
+              "example": {
+                "local_part": "alice",
+                "display_name": "Alice Example",
+                "password": "another long mailbox password"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Mailbox created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mailbox"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invite is used, revoked or expired, or the mailbox already exists"
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "List mailboxes",
+        "responses": {
+          "200": {
+            "description": "Mailboxes with storage usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Mailbox"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/{id}": {
+      "patch": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Update mailbox profile, quota and active state",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMailboxRequest"
+              },
+              "example": {
+                "display_name": "Sales Team",
+                "quota_mb": 1024,
+                "active": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated mailbox",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mailbox"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Delete a mailbox and its stored mail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Mailbox deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/{id}/retention": {
+      "put": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Set a mailbox's Trash and Spam retention overrides",
+        "description": "Null values inherit the domain policy. A value of 0 keeps messages in that folder indefinitely.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated mailbox",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mailbox"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/{id}/password": {
+      "post": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Reset a mailbox password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetMailboxPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password updated"
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/{id}/app-passwords": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "List app passwords for a mailbox",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "App passwords without secrets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppPassword"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Create an app password for a mailbox",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAppPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "App password created; the secret is shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAppPassword"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/{id}/app-passwords/{password_id}": {
+      "delete": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Revoke a mailbox app password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "password_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "App password revoked"
+          }
+        }
+      }
+    },
+    "/api/v1/queue": {
+      "get": {
+        "tags": [
+          "Queue"
+        ],
+        "summary": "Queue statistics and entries",
+        "responses": {
+          "200": {
+            "description": "Queue counts, all active/failed entries and legacy failed list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/queue/flush": {
+      "post": {
+        "tags": [
+          "Queue"
+        ],
+        "summary": "Flush deferred recipients",
+        "description": "Makes pending recipients with prior attempts due immediately without resetting attempt history.",
+        "responses": {
+          "200": {
+            "description": "Number of recipients flushed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlushResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/queue/{recipient_id}/retry": {
+      "post": {
+        "tags": [
+          "Queue"
+        ],
+        "summary": "Retry a queue recipient",
+        "parameters": [
+          {
+            "name": "recipient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recipient is pending immediately"
+          }
+        }
+      }
+    },
+    "/api/v1/queue/{recipient_id}": {
+      "delete": {
+        "tags": [
+          "Queue"
+        ],
+        "summary": "Remove a queue recipient",
+        "description": "When no active/failed recipients remain for the queue message, the message and its spool file are removed.",
+        "parameters": [
+          {
+            "name": "recipient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recipient removed"
+          }
+        }
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "summary": "Server, storage and traffic statistics",
+        "responses": {
+          "200": {
+            "description": "Current statistics and 12-hour traffic series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/diagnostics/connectivity": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Run live listener and outbound connectivity checks",
+        "description": "Checks local SMTP/IMAP/admin listeners, resolves the mail hostname, and optionally checks a domain's MX and outbound SMTP port 25. The domain field is optional.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectivityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Connectivity probe results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectivityReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connection": {
+      "get": {
+        "tags": [
+          "Connection"
+        ],
+        "summary": "Client connection and listener settings",
+        "responses": {
+          "200": {
+            "description": "IMAP, SMTP and admin listener information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/{id}/folders": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "List a mailbox's folders and retention overrides",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Folders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Folder"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/{id}/folders/{folder_id}/retention": {
+      "put": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Set a folder's retention override",
+        "description": "Null inherits the mailbox/domain policy. A value of 0 keeps messages in that folder indefinitely. A numeric value overrides the mailbox and domain policy for this folder.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderRetentionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "session token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SetupStatus": {
+        "type": "object",
+        "required": [
+          "setup_required"
+        ],
+        "properties": {
+          "setup_required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12
+          }
+        }
+      },
+      "Admin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at",
+          "admin"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "admin": {
+            "$ref": "#/components/schemas/Admin"
+          }
+        }
+      },
+      "Domain": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retention_trash_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "retention_spam_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "CreateDomainRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "example.com"
+          }
+        }
+      },
+      "Mailbox": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "domain_id": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "local_part": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "storage_bytes": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "last_login_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retention_trash_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "retention_spam_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "CreateMailboxRequest": {
+        "type": "object",
+        "required": [
+          "local_part",
+          "password"
+        ],
+        "properties": {
+          "local_part": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota_mb": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateMailboxRequest": {
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota_mb": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RetentionUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "retention_trash_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 3650
+          },
+          "retention_spam_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 3650
+          }
+        }
+      },
+      "ResetMailboxPasswordRequest": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 12
+          }
+        }
+      },
+      "Alias": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "local_part": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "format": "email"
+          },
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "mailbox",
+              "external"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "target_mailbox_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_mailbox_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "target_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateAliasRequest": {
+        "type": "object",
+        "required": [
+          "domain",
+          "local_part"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "local_part": {
+            "type": "string"
+          },
+          "target_mailbox_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          }
+        },
+        "description": "Provide exactly one of target_mailbox_id or target_email."
+      },
+      "ForwardingRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mailbox_id": {
+            "type": "string"
+          },
+          "mailbox_email": {
+            "type": "string",
+            "format": "email"
+          },
+          "target_email": {
+            "type": "string",
+            "format": "email"
+          },
+          "keep_copy": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateForwardingRequest": {
+        "type": "object",
+        "required": [
+          "mailbox_id",
+          "target_email"
+        ],
+        "properties": {
+          "mailbox_id": {
+            "type": "string"
+          },
+          "target_email": {
+            "type": "string",
+            "format": "email"
+          },
+          "keep_copy": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "CatchAll": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "mailbox_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mailbox_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          }
+        }
+      },
+      "SetCatchAllRequest": {
+        "type": "object",
+        "properties": {
+          "mailbox_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RoutingSnapshot": {
+        "type": "object",
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alias"
+            }
+          },
+          "forwarding": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForwardingRule"
+            }
+          },
+          "catch_alls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatchAll"
+            }
+          }
+        }
+      },
+      "Invite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "token_prefix": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "used_by_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "used",
+              "revoked",
+              "expired"
+            ]
+          }
+        }
+      },
+      "CreateInviteRequest": {
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota_mb": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expires_in_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": 168,
+            "minimum": 1,
+            "maximum": 720
+          }
+        }
+      },
+      "CreatedInvite": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Invite"
+          },
+          {
+            "type": "object",
+            "required": [
+              "token"
+            ],
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "One-time registration token; returned only at creation."
+              }
+            }
+          }
+        ]
+      },
+      "RegistrationInvite": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "used",
+              "revoked",
+              "expired"
+            ]
+          }
+        }
+      },
+      "AcceptInviteRequest": {
+        "type": "object",
+        "required": [
+          "local_part",
+          "password"
+        ],
+        "properties": {
+          "local_part": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12
+          }
+        }
+      },
+      "DkimInfo": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "selector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dns_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dns_record": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DnsSetup": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "mail_hostname": {
+            "type": "string"
+          },
+          "mx_priority": {
+            "type": "integer"
+          },
+          "spf_record": {
+            "type": "string"
+          },
+          "dmarc_name": {
+            "type": "string"
+          },
+          "dmarc_record": {
+            "type": "string"
+          },
+          "ptr_target": {
+            "type": "string"
+          },
+          "dkim": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DkimInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DnsVerifyRequest": {
+        "type": "object",
+        "properties": {
+          "ipv4": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ipv6": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DnsCheck": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "warning",
+              "missing",
+              "error",
+              "skipped"
+            ]
+          },
+          "expected": {
+            "type": "string"
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "DnsVerification": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolver": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DnsCheck"
+            }
+          }
+        }
+      },
+      "QueueStats": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "integer"
+          },
+          "deferred": {
+            "type": "integer"
+          },
+          "delivered": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "messages": {
+            "type": "integer"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "oldest_pending_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "QueueEntry": {
+        "type": "object",
+        "properties": {
+          "recipient_id": {
+            "type": "string"
+          },
+          "queue_message_id": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "failed"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "message_created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QueueResponse": {
+        "type": "object",
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/QueueStats"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueEntry"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "recipient": {
+                  "type": "string"
+                },
+                "sender": {
+                  "type": "string"
+                },
+                "attempts": {
+                  "type": "integer"
+                },
+                "last_error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "FlushResponse": {
+        "type": "object",
+        "properties": {
+          "flushed": {
+            "type": "integer"
+          }
+        }
+      },
+      "TrafficTotals": {
+        "type": "object",
+        "properties": {
+          "inbound_messages": {
+            "type": "integer"
+          },
+          "inbound_bytes": {
+            "type": "integer"
+          },
+          "submitted_messages": {
+            "type": "integer"
+          },
+          "submitted_bytes": {
+            "type": "integer"
+          },
+          "delivered_messages": {
+            "type": "integer"
+          },
+          "failed_deliveries": {
+            "type": "integer"
+          },
+          "deferred_deliveries": {
+            "type": "integer"
+          },
+          "bounces_enqueued": {
+            "type": "integer"
+          }
+        }
+      },
+      "TrafficHour": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TrafficTotals"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "TlsHealth": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "certificate_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "days_remaining": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StatsResponse": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "sqlite",
+              "postgres"
+            ]
+          },
+          "uptime_seconds": {
+            "type": "integer"
+          },
+          "tls_configured": {
+            "type": "boolean"
+          },
+          "tls_health": {
+            "$ref": "#/components/schemas/TlsHealth"
+          },
+          "retention_enabled": {
+            "type": "boolean"
+          },
+          "retention_trash_days": {
+            "type": "integer"
+          },
+          "retention_spam_days": {
+            "type": "integer"
+          },
+          "queue_enabled": {
+            "type": "boolean"
+          },
+          "domains": {
+            "type": "integer"
+          },
+          "mailboxes": {
+            "type": "integer"
+          },
+          "active_mailboxes": {
+            "type": "integer"
+          },
+          "messages": {
+            "type": "integer"
+          },
+          "storage_bytes": {
+            "type": "integer"
+          },
+          "quota_bytes": {
+            "type": "integer"
+          },
+          "dkim_configured": {
+            "type": "integer"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueStats"
+          },
+          "traffic_24h": {
+            "$ref": "#/components/schemas/TrafficTotals"
+          },
+          "delivery_rate_24h": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hourly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrafficHour"
+            }
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConnectivityRequest": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConnectivityProbe": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "error",
+              "skipped"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConnectivityReport": {
+        "type": "object",
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "tls_configured": {
+            "type": "boolean"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectivityProbe"
+            }
+          }
+        }
+      },
+      "ConnectionEndpoint": {
+        "type": "object",
+        "properties": {
+          "listener_port": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "implicit_tls_port": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "starttls_available": {
+            "type": "boolean"
+          },
+          "implicit_tls_active": {
+            "type": "boolean"
+          },
+          "standard_starttls_port": {
+            "type": "integer"
+          },
+          "standard_implicit_tls_port": {
+            "type": "integer"
+          }
+        }
+      },
+      "ConnectionInfo": {
+        "type": "object",
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "tls_configured": {
+            "type": "boolean"
+          },
+          "imap": {
+            "$ref": "#/components/schemas/ConnectionEndpoint"
+          },
+          "smtp": {
+            "$ref": "#/components/schemas/ConnectionEndpoint"
+          },
+          "admin": {
+            "type": "object",
+            "properties": {
+              "http_port": {
+                "type": "integer"
+              },
+              "https_port": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "https_active": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_type": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CreateAppPasswordRequest": {
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "AppPassword": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mailbox_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "password_prefix": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "CreatedAppPassword": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppPassword"
+          },
+          {
+            "type": "object",
+            "required": [
+              "secret"
+            ],
+            "properties": {
+              "secret": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "Folder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mailbox_id": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "special_use": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retention_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 3650
+          },
+          "uid_validity": {
+            "type": "integer"
+          },
+          "uid_next": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FolderRetentionUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "retention_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 3650
+          }
+        }
+      }
+    }
+  }
+}
