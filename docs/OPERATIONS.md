@@ -1,6 +1,6 @@
 # Rustwood Operations Guide
 
-This is the detailed deployment, configuration, API and operations reference. For the project overview, feature tour and quick start, see the [README](../README.md). The authoritative product specification is in [SOW.md](../SOW.md), and the implementation decisions and roadmap are in [PLAN.md](../PLAN.md).
+This is the detailed deployment, configuration, API and operations reference. For the project overview, feature tour and quick start, see the [README](../README.md).
 
 ## Current status
 

@@ -148,8 +148,6 @@ Still open:
 - SRS for forwarded mail, forwarding-loop detection and broader deliverability and abuse hardening.
 - A production-like upgrade, rollback and certificate-renewal drill.
 
-See [PLAN.md](PLAN.md) for the implementation plan and [SOW.md](SOW.md) for the product specification.
-
 ## Documentation
 
 | Document | What it covers |
@@ -159,8 +157,6 @@ See [PLAN.md](PLAN.md) for the implementation plan and [SOW.md](SOW.md) for the 
 | [`rustwood.toml.example`](rustwood.toml.example) | Annotated server configuration |
 | [`.env.example`](.env.example) | Variables for the Compose stacks |
 | [BUILD.md](BUILD.md) | Local image builds, multi-architecture builds and optional registry publication |
-| [SOW.md](SOW.md) | Product scope and requirements |
-| [PLAN.md](PLAN.md) | Implementation plan and engineering decisions |
 
 A running server also exposes its OpenAPI specification at `/api/openapi.json` and renders it in the admin interface.
 
